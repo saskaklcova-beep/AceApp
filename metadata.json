@@ -1,0 +1,6 @@
+{
+  "name": "Ace Apply",
+  "description": "Track every college, internship, and job application in peace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,214 @@
+{
+  "entities": {
+    "Folder": {
+      "title": "Folder",
+      "description": "A user-defined color-coded category folder for organizing applications.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this folder."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the folder."
+        },
+        "color": {
+          "type": "string",
+          "enum": [
+            "bordeaux",
+            "rose",
+            "emerald",
+            "amber",
+            "cobalt",
+            "plum",
+            "terracotta",
+            "slate"
+          ],
+          "description": "Color swatch key for the folder."
+        },
+        "isDefault": {
+          "type": "boolean",
+          "description": "Whether this folder was created from starter defaults."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the folder was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the folder was last updated."
+        }
+      },
+      "required": ["ownerId", "name", "color", "createdAt", "updatedAt"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "A tracked college, internship, job, or custom-folder application synced per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this application."
+        },
+        "organization": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Organization, school, or company name."
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Role or program title."
+        },
+        "folderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the assigned folder, or null if uncategorized."
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Application portal URL."
+        },
+        "deadline": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+          "description": "Deadline date in YYYY-MM-DD format or empty string."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Application notes."
+        },
+        "checklist": {
+          "type": "array",
+          "description": "Bounded list of up to 100 checklist task objects ({ id, text, completed })."
+        },
+        "lifecycle": {
+          "type": "string",
+          "enum": ["active", "submitted"],
+          "description": "Whether the application is active or moved to submitted/done."
+        },
+        "workStatus": {
+          "type": "string",
+          "enum": ["Not Started", "In Progress"],
+          "description": "Preparation progress status while active."
+        },
+        "attachedDocIds": {
+          "type": "array",
+          "description": "Bounded list of up to 50 local library document IDs linked to this application."
+        },
+        "submittedAt": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+          "description": "Submission date in YYYY-MM-DD local date format."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "Submitted / Awaiting Reply",
+            "Interview",
+            "Accepted",
+            "Waitlisted",
+            "Rejected"
+          ],
+          "description": "Current application outcome after submission."
+        },
+        "followUpNotes": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Follow-up notes recorded after submission."
+        },
+        "isSample": {
+          "type": "boolean",
+          "description": "Whether this item is a preloaded starter sample."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the application was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the application was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "organization",
+        "role",
+        "folderId",
+        "url",
+        "deadline",
+        "notes",
+        "checklist",
+        "lifecycle",
+        "workStatus",
+        "attachedDocIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Cross-device display theme and language preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns these preferences."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "UI theme mode."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "es", "fr", "de", "sk", "ja", "sr"],
+          "description": "Preferred UI language code."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when preferences were last updated."
+        }
+      },
+      "required": ["ownerId", "theme", "language", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/Folder" },
+      "description": "User-owned custom category folders synced across devices."
+    },
+    "/users/{userId}/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/Application" },
+      "description": "User-owned tracked applications synced across devices."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User-owned preferences document (prefId fixed to 'settings')."
+    }
+  }
+}

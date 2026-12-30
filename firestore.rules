@@ -1,0 +1,314 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default-deny everything unless explicitly allowed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidDateString(value) {
+      return value is string
+        && value.size() <= 20
+        && value.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$');
+    }
+
+    function isValidFolderColor(color) {
+      return color is string && color in [
+        'bordeaux',
+        'rose',
+        'emerald',
+        'amber',
+        'cobalt',
+        'plum',
+        'terracotta',
+        'slate'
+      ];
+    }
+
+    function isValidOutcome(outcome) {
+      return outcome is string && outcome in [
+        'Submitted / Awaiting Reply',
+        'Interview',
+        'Accepted',
+        'Waitlisted',
+        'Rejected'
+      ];
+    }
+
+    function isValidFolder(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'color', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'color', 'isDefault', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && isValidFolderColor(data.color)
+        && (!('isDefault' in data) || data.isDefault is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChecklistList(list) {
+      return list is list
+        && list.size() <= 100
+        && (
+          list.size() == 0
+          || (
+            list[0] is map
+            && list[0].keys().hasAll(['id', 'text', 'completed'])
+            && list[0].keys().hasOnly(['id', 'text', 'completed'])
+            && list[0].id is string
+            && list[0].id.size() >= 1
+            && list[0].id.size() <= 128
+            && list[0].text is string
+            && list[0].text.size() <= 500
+            && list[0].completed is bool
+          )
+        );
+    }
+
+    function isValidAttachedDocIds(list) {
+      return list is list
+        && list.size() <= 50
+        && (
+          list.size() == 0
+          || (
+            list[0] is string
+            && list[0].size() >= 1
+            && list[0].size() <= 128
+          )
+        );
+    }
+
+    function isValidApplication(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'organization',
+          'role',
+          'folderId',
+          'url',
+          'deadline',
+          'notes',
+          'checklist',
+          'lifecycle',
+          'workStatus',
+          'attachedDocIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'organization',
+          'role',
+          'folderId',
+          'url',
+          'deadline',
+          'notes',
+          'checklist',
+          'lifecycle',
+          'workStatus',
+          'attachedDocIds',
+          'submittedAt',
+          'outcome',
+          'followUpNotes',
+          'isSample',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.organization is string
+        && data.organization.size() >= 1
+        && data.organization.size() <= 160
+        && data.role is string
+        && data.role.size() >= 1
+        && data.role.size() <= 160
+        && (data.folderId == null || isValidId(data.folderId))
+        && data.url is string
+        && data.url.size() <= 1000
+        && isValidDateString(data.deadline)
+        && data.notes is string
+        && data.notes.size() <= 4000
+        && isValidChecklistList(data.checklist)
+        && data.lifecycle is string
+        && data.lifecycle in ['active', 'submitted']
+        && data.workStatus is string
+        && data.workStatus in ['Not Started', 'In Progress']
+        && isValidAttachedDocIds(data.attachedDocIds)
+        && (!('submittedAt' in data) || isValidDateString(data.submittedAt))
+        && (!('outcome' in data) || isValidOutcome(data.outcome))
+        && (!('followUpNotes' in data) || (data.followUpNotes is string && data.followUpNotes.size() <= 4000))
+        && (!('isSample' in data) || data.isSample is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.keys().hasAll(['ownerId', 'theme', 'language', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'theme', 'language', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.theme is string
+        && data.theme in ['light', 'dark']
+        && data.language is string
+        && data.language in ['en', 'es', 'fr', 'de', 'sk', 'ja', 'sr']
+        && data.updatedAt is timestamp;
+    }
+
+    // User-owned custom folders
+    match /users/{userId}/folders/{folderId} {
+      allow get: if isValidId(userId)
+        && isValidId(folderId)
+        && isOwner(userId)
+        && (resource == null || existing().ownerId == request.auth.uid);
+
+      allow list: if isOwner(userId)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(folderId)
+        && isValidFolder(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(folderId)
+        && existing().ownerId == request.auth.uid
+        && isValidFolder(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'isDefault', 'updatedAt']);
+
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(folderId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // User-owned tracked applications
+    match /users/{userId}/applications/{applicationId} {
+      allow get: if isValidId(userId)
+        && isValidId(applicationId)
+        && isOwner(userId)
+        && (resource == null || existing().ownerId == request.auth.uid);
+
+      allow list: if isOwner(userId)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(applicationId)
+        && isValidApplication(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(applicationId)
+        && existing().ownerId == request.auth.uid
+        && isValidApplication(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit application details or attached docs
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'organization', 'role', 'folderId', 'url', 'deadline', 'notes', 'attachedDocIds', 'isSample', 'updatedAt'
+          ])
+          // Action: Update checklist and active preparation status
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'checklist', 'workStatus', 'updatedAt'
+          ])
+          // Action: Toggle attached library documents on card
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'attachedDocIds', 'updatedAt'
+          ])
+          // Action: Submit or restore application workflow state
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'lifecycle', 'workStatus', 'submittedAt', 'outcome', 'isSample', 'updatedAt'
+          ])
+          // Action: Log outcome or follow-up notes after submission
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'outcome', 'followUpNotes', 'updatedAt'
+          ])
+          // Action: Clear folder reference when a folder is deleted
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'folderId', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(applicationId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // User-owned cross-device preferences (fixed doc ID 'settings')
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isValidId(userId)
+        && prefId == 'settings'
+        && isOwner(userId)
+        && (resource == null || existing().ownerId == request.auth.uid);
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && prefId == 'settings'
+        && isValidPreferences(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && prefId == 'settings'
+        && existing().ownerId == request.auth.uid
+        && isValidPreferences(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'language', 'updatedAt']);
+
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && prefId == 'settings'
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
